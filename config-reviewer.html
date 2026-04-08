@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ConfigGuard — AI Config Review</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0a0c0f;
+    --surface: #111318;
+    --surface2: #181c24;
+    --border: #1e2330;
+    --border2: #252c3d;
+    --accent: #00e5a0;
+    --accent2: #0077ff;
+    --warn: #ff9f1c;
+    --danger: #ff4757;
+    --text: #e8eaf0;
+    --muted: #5a6070;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 32px 0 48px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 48px;
+  }
+
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+  }
+  .logo-text { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    border: 1px solid rgba(0,229,160,0.3);
+    padding: 4px 10px;
+    border-radius: 4px;
+    letter-spacing: 0.05em;
+  }
+
+  .hero { margin-bottom: 48px; }
+  .hero h1 {
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -1px;
+    margin-bottom: 12px;
+  }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p { color: var(--muted); font-size: 15px; font-family: var(--mono); }
+
+  .editors {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 700px) { .editors { grid-template-columns: 1fr; } }
+
+  .editor-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .editor-panel:focus-within { border-color: var(--border2); }
+
+  .editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .env-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot-dev { background: var(--accent2); }
+  .dot-prod { background: var(--accent); }
+
+  .file-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: none;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .file-btn:hover { color: var(--text); border-color: var(--muted); }
+  .file-input { display: none; }
+
+  textarea {
+    width: 100%;
+    min-height: 260px;
+    background: var(--surface);
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.7;
+    padding: 16px;
+    resize: vertical;
+    tab-size: 2;
+  }
+  textarea::placeholder { color: var(--muted); }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .format-label { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .format-pills { display: flex; gap: 6px; }
+
+  .pill {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border2);
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .pill.active, .pill:hover {
+    background: rgba(0,229,160,0.1);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .spacer { flex: 1; }
+
+  .run-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 8px;
+    padding: 13px 28px;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.02em;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .run-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0);
+    transition: background 0.15s;
+  }
+  .run-btn:hover::before { background: rgba(255,255,255,0.15); }
+  .run-btn:active { transform: scale(0.98); }
+  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .run-btn svg { width: 16px; height: 16px; }
+
+  .loading {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .loading.visible { display: flex; }
+
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .results { display: none; flex-direction: column; gap: 16px; animation: fadeIn 0.4s ease; }
+  .results.visible { display: flex; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .results-title { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .summary-pills { display: flex; gap: 8px; }
+  .summary-pill { font-family: var(--mono); font-size: 12px; padding: 4px 10px; border-radius: 4px; font-weight: 500; }
+  .pill-safe { background: rgba(0,229,160,0.12); color: var(--accent); }
+  .pill-warn { background: rgba(255,159,28,0.12); color: var(--warn); }
+  .pill-danger { background: rgba(255,71,87,0.12); color: var(--danger); }
+  .pill-info { background: rgba(0,119,255,0.12); color: var(--accent2); }
+
+  .finding {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .finding-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px 20px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .severity-icon {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .sev-critical { background: rgba(255,71,87,0.15); border: 1px solid rgba(255,71,87,0.3); }
+  .sev-warning  { background: rgba(255,159,28,0.15); border: 1px solid rgba(255,159,28,0.3); }
+  .sev-safe     { background: rgba(0,229,160,0.12); border: 1px solid rgba(0,229,160,0.25); }
+  .sev-info     { background: rgba(0,119,255,0.12); border: 1px solid rgba(0,119,255,0.25); }
+
+  .finding-meta { flex: 1; }
+  .finding-key { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 3px; }
+  .finding-summary { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .chevron { color: var(--muted); transition: transform 0.2s; margin-top: 3px; flex-shrink: 0; }
+  .finding.open .chevron { transform: rotate(90deg); }
+
+  .finding-body { display: none; padding: 0 20px 20px; border-top: 1px solid var(--border); }
+  .finding.open .finding-body { display: block; }
+  .finding-detail { font-size: 13px; line-height: 1.7; color: #b0b8c8; padding-top: 16px; }
+
+  .diff-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  @media (max-width: 600px) { .diff-row { grid-template-columns: 1fr; } }
+
+  .diff-cell {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .diff-cell-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .diff-cell-value { font-family: var(--mono); font-size: 13px; color: var(--text); word-break: break-all; }
+
+  .rec {
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: rgba(0,229,160,0.06);
+    border-left: 2px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+    font-size: 13px;
+    color: #b0b8c8;
+    line-height: 1.6;
+  }
+  .rec strong { color: var(--accent); }
+
+  .summary-section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .summary-section h3 { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .summary-text { font-size: 14px; line-height: 1.8; color: #b0b8c8; }
+
+  .error-box {
+    display: none;
+    background: rgba(255,71,87,0.08);
+    border: 1px solid rgba(255,71,87,0.3);
+    border-radius: 8px;
+    padding: 14px 18px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--danger);
+  }
+  .error-box.visible { display: block; }
+
+  .api-key-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .api-key-row label { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .api-key-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .api-key-input:focus { border-color: var(--accent); }
+  .api-key-input::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">⚙</div>
+      <div class="logo-text">Config<span>Guard</span></div>
+    </div>
+    <div class="badge">AI-POWERED</div>
+  </header>
+
+  <div class="hero">
+    <h1>Spot config drift <em>before</em><br>it hits production.</h1>
+    <p>// Paste your dev & prod configs — Claude reviews the diff</p>
+  </div>
+
+  <div class="editors">
+    <div class="editor-panel">
+      <div class="editor-header">
+        <div class="env-label"><div class="dot dot-dev"></div>Development</div>
+        <button class="file-btn" onclick="document.getElementById('file-dev').click()">↑ Load file</button>
+        <input type="file" id="file-dev" class="file-input" accept=".json,.yaml,.yml,.env,.toml,.ini,.conf,.properties">
+      </div>
+      <textarea id="dev-config" placeholder="# Paste your DEV config here"></textarea>
+    </div>
+    <div class="editor-panel">
+      <div class="editor-header">
+        <div class="env-label"><div class="dot dot-prod"></div>Production</div>
+        <button class="file-btn" onclick="document.getElementById('file-prod').click()">↑ Load file</button>
+        <input type="file" id="file-prod" class="file-input" accept=".json,.yaml,.yml,.env,.toml,.ini,.conf,.properties">
+      </div>
+      <textarea id="prod-config" placeholder="# Paste your PROD config here"></textarea>
+    </div>
+  </div>
+
+  <div class="api-key-row">
+    <label>API KEY</label>
+    <input type="password" class="api-key-input" id="api-key" placeholder="sk-ant-…" autocomplete="off">
+  </div>
+
+  <div class="controls">
+    <span class="format-label">Format:</span>
+    <div class="format-pills">
+      <button class="pill active" data-fmt="auto">Auto-detect</button>
+      <button class="pill" data-fmt="env">.env</button>
+      <button class="pill" data-fmt="yaml">YAML</button>
+      <button class="pill" data-fmt="json">JSON</button>
+      <button class="pill" data-fmt="toml">TOML</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="run-btn" id="run-btn" onclick="runReview()">
+      <svg viewBox="0 0 16 16" fill="none"><polygon points="3,2 14,8 3,14" fill="currentColor"/></svg>
+      Analyze Configs
+    </button>
+  </div>
+
+  <div class="loading" id="loading"><div class="spinner"></div><span>Claude is reviewing your configs…</span></div>
+  <div class="error-box" id="error-box"></div>
+  <div class="results" id="results"></div>
+</div>
+
+<script>
+document.querySelectorAll('.pill[data-fmt]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.pill[data-fmt]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+['dev','prod'].forEach(env => {
+  document.getElementById(`file-${env}`).addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => { document.getElementById(`${env}-config`).value = ev.target.result; };
+    reader.readAsText(file);
+  });
+});
+
+function toggleFinding(el) { el.closest('.finding').classList.toggle('open'); }
+
+function severityIcon(sev) {
+  if (sev === 'critical') return { cls: 'sev-critical', icon: '⚠' };
+  if (sev === 'warning')  return { cls: 'sev-warning',  icon: '◉' };
+  if (sev === 'safe')     return { cls: 'sev-safe',     icon: '✓' };
+  return { cls: 'sev-info', icon: 'ℹ' };
+}
+
+function pillClass(sev) {
+  if (sev === 'critical') return 'pill-danger';
+  if (sev === 'warning')  return 'pill-warn';
+  if (sev === 'safe')     return 'pill-safe';
+  return 'pill-info';
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderResults(data) {
+  const counts = { critical: 0, warning: 0, safe: 0, info: 0 };
+  (data.findings || []).forEach(f => { counts[f.severity] = (counts[f.severity] || 0) + 1; });
+
+  const summaryPills = Object.entries(counts)
+    .filter(([,v]) => v > 0)
+    .map(([k,v]) => `<span class="summary-pill ${pillClass(k)}">${v} ${k}</span>`).join('');
+
+  const findingCards = (data.findings || []).map((f, i) => {
+    const { cls, icon } = severityIcon(f.severity);
+    const diffHTML = (f.dev_value !== undefined || f.prod_value !== undefined) ? `
+      <div class="diff-row">
+        <div class="diff-cell"><div class="diff-cell-label">● Dev</div><div class="diff-cell-value">${escHtml(String(f.dev_value ?? '(not set)'))}</div></div>
+        <div class="diff-cell"><div class="diff-cell-label">● Prod</div><div class="diff-cell-value">${escHtml(String(f.prod_value ?? '(not set)'))}</div></div>
+      </div>` : '';
+    const recHTML = f.recommendation ? `<div class="rec"><strong>Recommendation:</strong> ${escHtml(f.recommendation)}</div>` : '';
+    return `
+    <div class="finding" id="finding-${i}">
+      <div class="finding-header" onclick="toggleFinding(this)">
+        <div class="severity-icon ${cls}">${icon}</div>
+        <div class="finding-meta">
+          <div class="finding-key">${escHtml(f.key || f.title || 'Finding')}</div>
+          <div class="finding-summary">${escHtml(f.summary)}</div>
+        </div>
+        <svg class="chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6,4 10,8 6,12"/></svg>
+      </div>
+      <div class="finding-body">
+        <div class="finding-detail">${escHtml(f.detail || '')}</div>
+        ${diffHTML}${recHTML}
+      </div>
+    </div>`;
+  }).join('');
+
+  const summarySection = data.overall_summary ? `
+    <div class="summary-section"><h3>Overall Assessment</h3><div class="summary-text">${escHtml(data.overall_summary)}</div></div>` : '';
+
+  document.getElementById('results').innerHTML = `
+    <div class="results-header"><div class="results-title">Review complete</div><div class="summary-pills">${summaryPills}</div></div>
+    ${findingCards}${summarySection}`;
+}
+
+async function runReview() {
+  const devConfig  = document.getElementById('dev-config').value.trim();
+  const prodConfig = document.getElementById('prod-config').value.trim();
+  const fmt = document.querySelector('.pill[data-fmt].active')?.dataset.fmt || 'auto';
+  const apiKey  = document.getElementById('api-key').value.trim();
+  const errBox  = document.getElementById('error-box');
+  const loading = document.getElementById('loading');
+  const results = document.getElementById('results');
+  const runBtn  = document.getElementById('run-btn');
+
+  errBox.classList.remove('visible');
+  results.classList.remove('visible');
+
+  if (!apiKey) {
+    errBox.textContent = 'Please enter your Anthropic API key.';
+    errBox.classList.add('visible');
+    return;
+  }
+  if (!devConfig || !prodConfig) {
+    errBox.textContent = 'Please paste config content into both panels before running.';
+    errBox.classList.add('visible');
+    return;
+  }
+
+  loading.classList.add('visible');
+  runBtn.disabled = true;
+
+  const prompt = `You are a DevOps security and reliability expert reviewing configuration drift between a development environment and a production environment.
+
+Format hint: ${fmt === 'auto' ? 'auto-detect the format' : fmt}
+
+DEV CONFIG:
+\`\`\`
+${devConfig}
+\`\`\`
+
+PROD CONFIG:
+\`\`\`
+${prodConfig}
+\`\`\`
+
+Analyze ALL differences between these configs. For every finding, classify it as:
+- "critical" — security risk, data loss risk, or likely production outage
+- "warning" — suboptimal, unexpected, or worth investigating
+- "safe" — expected and intentional difference (e.g., different hostnames)
+- "info" — purely informational
+
+Also flag insecure prod values (debug mode on, TLS off, weak secrets, permissive CORS, etc.), performance mismatches, and dev defaults leaked into prod.
+
+Return ONLY a JSON object (no markdown, no preamble):
+{
+  "findings": [
+    {
+      "severity": "critical|warning|safe|info",
+      "key": "the config key or topic name",
+      "title": "short title",
+      "summary": "one-sentence plain-English summary",
+      "detail": "2-4 sentences explaining why this matters",
+      "dev_value": "the dev value or null",
+      "prod_value": "the prod value or null",
+      "recommendation": "concrete action or null"
+    }
+  ],
+  "overall_summary": "2-3 sentence executive summary."
+}
+
+Sort findings: critical first, then warning, info, safe.`;
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 4096,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.error?.message || `API error ${response.status}`);
+    }
+
+    const data = await response.json();
+    const text = data.content.map(b => b.text || '').join('').trim();
+    const clean = text.replace(/^```json\s*/,'').replace(/```\s*$/,'').trim();
+    const parsed = JSON.parse(clean);
+    renderResults(parsed);
+    results.classList.add('visible');
+
+  } catch (err) {
+    errBox.textContent = `Error: ${err.message}`;
+    errBox.classList.add('visible');
+  } finally {
+    loading.classList.remove('visible');
+    runBtn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
